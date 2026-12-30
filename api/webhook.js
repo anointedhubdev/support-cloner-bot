@@ -18,8 +18,15 @@ const send = (chat_id, text, reply_markup) => tg("sendMessage", { chat_id, text,
 const esc = s => String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 const btn = rows => ({ inline_keyboard: rows });
 const quote = t => `<blockquote>${t}</blockquote>`;
-const copyBtn = (text, copy) => ({ text, copy_text: { text: copy } });
 const LINE = "━━━━━━━━━━━━━━━━━━";
+
+// Colored buttons
+const blue = (text, callback_data) => ({ text, callback_data, style: "primary" });
+const green = (text, callback_data) => ({ text, callback_data, style: "success" });
+const red = (text, callback_data) => ({ text, callback_data, style: "danger" });
+const blueUrl = (text, url) => ({ text, url, style: "primary" });
+const greenUrl = (text, url) => ({ text, url, style: "success" });
+const copyBtn = (text, copy) => ({ text, copy_text: { text: copy }, style: "primary" });
 
 async function setCommands() {
   await tg("setMyCommands", { commands: [
@@ -75,26 +82,26 @@ const branding = o => o.branding ? `\n\n${LINE}\n🤖 Made with @${BOT_USERNAME}
 
 function mainMenu() {
   return btn([
-    [{ text:"🛠️ Create", callback_data:"create" }, { text:"🗂️ My Bots", callback_data:"mybot" }],
-    [{ text:"➕ Add Bot", callback_data:"create" }, { text:"✨ No Logo", callback_data:"removebranding" }],
-    [{ text:"❓ How", callback_data:"how" }, { text:"💬 Support", callback_data:"support" }]
+    [green("🛠️ Create", "create"), blue("🗂️ My Bots", "mybot")],
+    [green("➕ Add Bot", "create"), blue("✨ No Logo", "removebranding")],
+    [blue("❓ How", "how"), blue("💬 Support", "support")]
   ]);
 }
 const menuText = `🤖 <b>𝗦𝗨𝗣𝗣𝗢𝗥𝗧 𝗕𝗢𝗧 𝗖𝗟𝗢𝗡𝗘𝗥</b>\n${LINE}\n${quote(`🛠️ Create your own real support bot\n🏷️ Brand Name + 🔑 BotFather Token\n👑 Manage inside your bot`)}`;
 const botCard = o => `🎧 <b>${esc(o.name)}</b>\n${LINE}\n${quote(`🤖 @${esc(o.username)}\n🔗 https://t.me/${o.username}\n📩 Messages: ${o.count||0}\n⛔ Banned: ${(o.banned||[]).length}\n🏷️ Logo: ${o.branding ? "ON" : "REMOVED ✅"}\n🟢 Status: LIVE`)}\n\n👑 Manage inside your bot.`;
 const botButtons = o => btn([
-  [{text:"👑 My Bot", url:`https://t.me/${o.username}`}, {text:"✨ No Logo", callback_data:`removebranding_${o.username}`}],
-  [{text:"🗑️ Delete", callback_data:`deletebot_${o.username}`}, {text:"➕ Add Bot", callback_data:"create"}],
-  [{text:"🗂️ My Bots", callback_data:"mybot"}, {text:"🏠 Menu", callback_data:"menu"}]
+  [greenUrl("👑 My Bot", `https://t.me/${o.username}`), blue("✨ No Logo", `removebranding_${o.username}`)],
+  [red("🗑️ Delete", `deletebot_${o.username}`), green("➕ Add Bot", "create")],
+  [blue("🗂️ My Bots", "mybot"), blue("🏠 Menu", "menu")]
 ]);
-const cancelBtn = () => btn([[{text:"❌ Cancel", callback_data:"menu"}, {text:"🏠 Menu", callback_data:"menu"}]]);
+const cancelBtn = () => btn([[red("❌ Cancel", "menu"), blue("🏠 Menu", "menu")]]);
 
 function ownerPanel() {
   return btn([
-    [{text:"👋 Welcome", callback_data:"owner_welcome"}, {text:"👀 View", callback_data:"owner_view"}],
-    [{text:"🏷️ Brand", callback_data:"owner_name"}, {text:"📊 Stats", callback_data:"owner_stats"}],
-    [{text:"⛔ Banned", callback_data:"owner_banned"}, {text:"🧪 Test", callback_data:"owner_test"}],
-    [{text:"❓ Help", callback_data:"owner_help"}, {text:"👑 Panel", callback_data:"owner_panel"}]
+    [blue("👋 Welcome", "owner_welcome"), blue("👀 View", "owner_view")],
+    [blue("🏷️ Brand", "owner_name"), blue("📊 Stats", "owner_stats")],
+    [red("⛔ Banned", "owner_banned"), green("🧪 Test", "owner_test")],
+    [blue("❓ Help", "owner_help"), green("👑 Panel", "owner_panel")]
   ]);
 }
 const ownerText = o => `👑 <b>𝗢𝗪𝗡𝗘𝗥 𝗣𝗔𝗡𝗘𝗟</b>\n${LINE}\n${quote(`🎧 ${esc(o.name)}\n🤖 @${o.username}\n📩 Messages: ${o.count||0}\n⛔ Banned: ${(o.banned||[]).length}\n🏷️ Logo: ${o.branding ? "ON" : "REMOVED ✅"}`)}\n\n📩 User messages enter HERE.\n↩️ Reply to answer, like normal chat.`;
@@ -130,26 +137,26 @@ module.exports = async (req, res) => {
       else if (data === "owner_welcome") {
         owner.editing = "welcome";
         await editClone(chatId, mid, `👋 <b>𝗘𝗗𝗜𝗧 𝗪𝗘𝗟𝗖𝗢𝗠𝗘</b>\n${LINE}\nCurrent:\n${quote(esc(owner.welcome))}\n\n✍️ Send new welcome now.`,
-          btn([[{text:"❌ Cancel", callback_data:"owner_panel"}, {text:"👑 Panel", callback_data:"owner_panel"}]]));
+          btn([[red("❌ Cancel", "owner_panel"), green("👑 Panel", "owner_panel")]]));
       }
       else if (data === "owner_view") await editClone(chatId, mid, `👀 <b>𝗪𝗘𝗟𝗖𝗢𝗠𝗘</b>\n${LINE}\n${esc(owner.welcome)}${branding(owner)}`,
-        btn([[{text:"👋 Welcome", callback_data:"owner_welcome"}, {text:"👑 Panel", callback_data:"owner_panel"}]]));
+        btn([[blue("👋 Welcome", "owner_welcome"), green("👑 Panel", "owner_panel")]]));
       else if (data === "owner_name") {
         owner.editing = "name";
         await editClone(chatId, mid, `🏷️ <b>𝗘𝗗𝗜𝗧 𝗕𝗥𝗔𝗡𝗗</b>\n${LINE}\nCurrent: ${esc(owner.name)}\n\n✍️ Send new brand name now.`,
-          btn([[{text:"❌ Cancel", callback_data:"owner_panel"}, {text:"👑 Panel", callback_data:"owner_panel"}]]));
+          btn([[red("❌ Cancel", "owner_panel"), green("👑 Panel", "owner_panel")]]));
       }
       else if (data === "owner_stats") await editClone(chatId, mid, `📊 <b>𝗦𝗧𝗔𝗧𝗦</b>\n${LINE}\n${quote(`🤖 @${owner.username}\n📩 Messages: ${owner.count||0}\n⛔ Banned: ${(owner.banned||[]).length}\n🏷️ Logo: ${owner.branding ? "ON" : "REMOVED ✅"}`)}`,
-        btn([[{text:"👑 Panel", callback_data:"owner_panel"}, {text:"📊 Stats", callback_data:"owner_stats"}]]));
+        btn([[green("👑 Panel", "owner_panel"), blue("📊 Stats", "owner_stats")]]));
       else if (data === "owner_banned") {
         const list = (owner.banned||[]).length ? owner.banned.map(id=>`⛔ ${id}`).join("\n") : "✅ Nobody banned";
         await editClone(chatId, mid, `⛔ <b>𝗕𝗔𝗡𝗡𝗘𝗗</b>\n${LINE}\n${quote(list)}\n\n↩️ Reply /ban or /unban`,
-          btn([[{text:"👑 Panel", callback_data:"owner_panel"}, {text:"⛔ Banned", callback_data:"owner_banned"}]]));
+          btn([[green("👑 Panel", "owner_panel"), red("⛔ Banned", "owner_banned")]]));
       }
       else if (data === "owner_test") await editClone(chatId, mid, `${esc(owner.welcome)}${branding(owner)}`,
-        btn([[{text:"👑 Panel", callback_data:"owner_panel"}, {text:"🧪 Test", callback_data:"owner_test"}]]));
+        btn([[green("👑 Panel", "owner_panel"), green("🧪 Test", "owner_test")]]));
       else if (data === "owner_help") await editClone(chatId, mid, `❓ <b>𝗛𝗢𝗪 𝗧𝗢 𝗥𝗘𝗣𝗟𝗬</b>\n${LINE}\n${quote(`📩 User message enters here\n↩️ Reply to it like normal chat\n✅ User receives just your message\n\n⛔ Reply /ban to ban\n✅ Reply /unban to unban`)}`,
-        btn([[{text:"👑 Panel", callback_data:"owner_panel"}, {text:"❓ Help", callback_data:"owner_help"}]]));
+        btn([[green("👑 Panel", "owner_panel"), blue("❓ Help", "owner_help")]]));
       await save();
       return res.json({ok:true});
     }
@@ -213,7 +220,6 @@ module.exports = async (req, res) => {
     else await send(owner.ownerId, `⚠️ Open @${owner.username} and tap Start so messages enter there.\n\n${esc(msg.from.first_name)}: ${esc(text)}`);
     await save();
 
-    // Message sent shows, then deletes, user message stays
     const sentNotice = await tgWith(owner.token, "sendMessage", { chat_id:chatId, text:"✅ Message sent" });
     await sleep(1500);
     if (sentNotice.ok) await delClone(chatId, sentNotice.result.message_id);
@@ -253,7 +259,7 @@ module.exports = async (req, res) => {
     if (!bots.length) return show(uid, chatId, `🗂️ <b>𝗠𝗬 𝗕𝗢𝗧𝗦</b>\n${LINE}\nYou have no real bot yet.`, mainMenu());
     if (bots.length === 1) return show(uid, chatId, botCard(bots[0]), botButtons(bots[0]));
     return show(uid, chatId, `🗂️ <b>𝗠𝗬 𝗕𝗢𝗧𝗦 (${bots.length})</b>\n${LINE}\n👆 Tap one:`,
-      btn([...bots.map(o=>[{text:`🤖 @${o.username}`, callback_data:`bot_${o.username}`}]), [{text:"➕ Add Bot", callback_data:"create"}, {text:"🏠 Menu", callback_data:"menu"}]]));
+      btn([...bots.map(o=>[blue(`🤖 @${o.username}`, `bot_${o.username}`)]), [green("➕ Add Bot", "create"), blue("🏠 Menu", "menu")]]));
   }
   async function startRemoveBranding(uid, chatId, username) {
     if (uid === ADMIN_ID) Object.values(db.owners).forEach(o => { if (o.ownerId === uid) o.branding = false; });
@@ -262,17 +268,17 @@ module.exports = async (req, res) => {
     if (!bots.length) return show(uid, chatId, `✨ <b>𝗡𝗢 𝗟𝗢𝗚𝗢</b>\n${LINE}\n✅ Logo already removed.`, mainMenu());
     const o = username ? db.owners[username] : (bots.length===1 ? bots[0] : null);
     if (!o) return show(uid, chatId, `✨ <b>𝗡𝗢 𝗟𝗢𝗚𝗢</b>\n${LINE}\n👆 Choose bot:`,
-      btn(bots.map(x=>[{text:`🤖 @${x.username}`, callback_data:`removebranding_${x.username}`} ])));
+      btn(bots.map(x=>[blue(`🤖 @${x.username}`, `removebranding_${x.username}`)])));
     if (o.ownerId !== uid) return show(uid, chatId, `❌ Not your bot.`, mainMenu());
     if (!o.branding) return show(uid, chatId, `✨ Already removed @${o.username}`, mainMenu());
     db.states[uid] = { step:"await_pay_branding", username:o.username, name:o.name };
     await show(uid, chatId, `✨ <b>𝗡𝗢 𝗟𝗢𝗚𝗢</b>\n${LINE}\n${quote(`🎧 ${esc(o.name)}\n🤖 @${o.username}\n💰 Price: ₦2,000`)}\n\n${quote(PAYMENT)}\n\n💳 After payment, tap Paid.`,
-      btn([[{text:"💳 Paid", callback_data:"paid_branding"}, {text:"❌ Cancel", callback_data:"menu"}]]));
+      btn([[green("💳 Paid", "paid_branding"), red("❌ Cancel", "menu")]]));
     await save();
   }
   const liveButtons = username => btn([
-    [{text:"👑 My Bot", url:`https://t.me/${username}`}, {text:"🗂️ My Bots", callback_data:"mybot"}],
-    [{text:"🗑️ Delete", callback_data:`deletebot_${username}`}, {text:"🏠 Menu", callback_data:"menu"}]
+    [greenUrl("👑 My Bot", `https://t.me/${username}`), blue("🗂️ My Bots", "mybot")],
+    [red("🗑️ Delete", `deletebot_${username}`), blue("🏠 Menu", "menu")]
   ]);
   const liveText = (name, username, admin) => `🎉 <b>𝗕𝗢𝗧 𝗥𝗘𝗔𝗗𝗬</b>\n${LINE}\n${quote(`🎧 ${esc(name)}\n🤖 @${username}\n🔗 https://t.me/${username}${admin ? "\n👑 Admin: FREE\n🏷️ Logo: REMOVED ✨" : ""}`)}\n\n✅ Setup done automatically.\n👑 Tap My Bot and tap Start.`;
 
@@ -285,14 +291,14 @@ module.exports = async (req, res) => {
       else if (data === "mybot") { await showMyBots(uid, chatId); await save(); }
       else if (data === "menu") { delete db.states[uid]; await show(uid, chatId, menuText, mainMenu()); await save(); }
       else if (data === "how") { await show(uid, chatId, `❓ <b>𝗛𝗢𝗪 𝗜𝗧 𝗪𝗢𝗥𝗞𝗦</b>\n${LINE}\n${quote(`🏷️ 1. Brand Name\n🔑 2. Get token from BotFather\n📋 3. Paste token\n⏳ 4. Generating...\n🎉 5. Bot ready\n👑 6. Manage inside your bot`)}`,
-        btn([[{text:"🛠️ Create",callback_data:"create"},{text:"🏠 Menu",callback_data:"menu"}]])); await save(); }
+        btn([[green("🛠️ Create", "create"), blue("🏠 Menu", "menu")]])); await save(); }
       else if (data === "support") { db.states[uid]={step:"support_admin"}; await show(uid, chatId, `💬 <b>𝗦𝗨𝗣𝗣𝗢𝗥𝗧</b>\n${LINE}\n${quote(`✍️ Send your message\n💬 Admin will reply`)}`, cancelBtn()); await save(); }
       else if (data.startsWith("bot_")) { const o=db.owners[data.slice(4)]; if(o && o.ownerId===uid) { if(uid===ADMIN_ID) o.branding=false; await show(uid, chatId, botCard(o), botButtons(o)); } await save(); }
       else if (data.startsWith("deletebot_")) {
         const username = data.slice(10), o = db.owners[username];
         if (!o || o.ownerId !== uid) { await show(uid, chatId, `❌ Not your bot.`, mainMenu()); await save(); return res.json({ok:true}); }
         await show(uid, chatId, `🗑️ <b>𝗗𝗘𝗟𝗘𝗧𝗘 𝗕𝗢𝗧?</b>\n${LINE}\n${quote(`🎧 ${esc(o.name)}\n🤖 @${o.username}`)}\n\n⚠️ Bot will stop working.\n⚠️ This cannot be undone.`,
-          btn([[{text:"🗑️ Yes Delete", callback_data:`confirmdelete_${username}`}, {text:"❌ Cancel", callback_data:`bot_${username}`}]]));
+          btn([[red("🗑️ Yes Delete", `confirmdelete_${username}`), blue("❌ Cancel", `bot_${username}`)]]));
         await save();
       }
       else if (data.startsWith("confirmdelete_")) {
@@ -389,7 +395,7 @@ module.exports = async (req, res) => {
         `🔑 <b>𝗚𝗘𝗧 𝗧𝗢𝗞𝗘𝗡 𝗙𝗥𝗢𝗠 𝗕𝗢𝗧𝗙𝗔𝗧𝗛𝗘𝗥</b>\n${LINE}\n${quote(`🏷️ Brand Name: ${esc(text)}`)}\n\n<b>How to create your bot:</b>\n1️⃣ Tap 🤖 BotFather below\n2️⃣ Send <b>/newbot</b>\n3️⃣ Send your Brand Name as bot name\n4️⃣ Send username ending with <b>bot</b>\nExample: mysupportbot\nIf username is taken, BotFather will tell you, try another one.\n5️⃣ BotFather will give you 🔑 <b>TOKEN</b>\n6️⃣ Copy token, come back here, paste it\n\n⚠️ Token is secret, paste only here.`,
         btn([
           [copyBtn("📋 /newbot","/newbot"), copyBtn("📋 Brand Name", text)],
-          [{text:"🤖 BotFather", url:"https://t.me/BotFather"}, {text:"❌ Cancel", callback_data:"menu"}]
+          [blueUrl("🤖 BotFather", "https://t.me/BotFather"), red("❌ Cancel", "menu")]
         ]));
       await save(); return res.json({ok:true});
     }
@@ -419,7 +425,7 @@ module.exports = async (req, res) => {
       }
       db.states[uid]={step:"await_pay_create",name:state.name,username:realUsername,token};
       await show(uid, chatId, `✅ <b>𝗧𝗢𝗞𝗘𝗡 𝗩𝗘𝗥𝗜𝗙𝗜𝗘𝗗</b>\n${LINE}\n${quote(`🎧 ${esc(state.name)}\n🤖 @${realUsername}\n💰 Price: ₦3,000`)}\n\n${quote(PAYMENT)}\n\n💳 Pay, then tap Paid.\n🎉 After approval: Generating → Bot Ready`,
-        btn([[{text:"💳 Paid",callback_data:"paid_create"},{text:"❌ Cancel",callback_data:"menu"}]]));
+        btn([[green("💳 Paid", "paid_create"), red("❌ Cancel", "menu")]]));
       await save(); return res.json({ok:true});
     }
     if (state && (state.step==="proof_create"||state.step==="proof_branding")) {
@@ -429,7 +435,7 @@ module.exports = async (req, res) => {
       await show(uid, chatId, `⏳ <b>𝗣𝗥𝗢𝗢𝗙 𝗥𝗘𝗖𝗘𝗜𝗩𝗘𝗗</b>\n${LINE}\n${quote(`👑 Wait for admin approval\n⏳ Generating → 🎉 Bot Ready`)}`, mainMenu());
       await save();
       await send(ADMIN_ID, `💰 <b>𝗡𝗘𝗪 𝗣𝗔𝗬𝗠𝗘𝗡𝗧</b>\n${LINE}\n${quote(`🧾 ${type==="create"?"🛠️ Create ₦3,000":"✨ No Logo ₦2,000"}\n🏷️ ${esc(state.name||"-")}\n🤖 @${esc(state.username||"-")}\n👤 ${uid}`)}`,
-        btn([[{text:"✅ Approve",callback_data:`approve_${type}_${uid}`},{text:"❌ Reject",callback_data:`reject_${type}_${uid}`}]]));
+        btn([[green("✅ Approve", `approve_${type}_${uid}`), red("❌ Reject", `reject_${type}_${uid}`)]]));
       await tg("copyMessage",{chat_id:ADMIN_ID,from_chat_id:chatId,message_id:msg.message_id});
       return res.json({ok:true});
     }
@@ -437,7 +443,7 @@ module.exports = async (req, res) => {
       await deleteUserMsg();
       await send(ADMIN_ID, `💬 <b>SUPPORT</b>\nUSER_ID:${uid}\n\n${esc(text)}`);
       await show(uid, chatId, `💬 <b>𝗦𝗨𝗣𝗣𝗢𝗥𝗧</b>\n${LINE}\n✅ Sent. Send another message.`,
-        btn([[{text:"🏠 Menu",callback_data:"menu"},{text:"💬 Support",callback_data:"support"}]]));
+        btn([[blue("🏠 Menu", "menu"), blue("💬 Support", "support")]]));
       await save(); return res.json({ok:true});
     }
     await deleteUserMsg();
