@@ -73,7 +73,8 @@ const cancelBtn = () => btn([[{text:"❌ Cancel", callback_data:"menu"}]]);
 module.exports = async (req, res) => {
   if (req.method !== "POST") {
     await setCommands();
-    return res.status(200).send("🤖 𝗦𝗨𝗣𝗣𝗢𝗥𝗧 𝗕𝗢𝗧 𝗖𝗟𝗢𝗡𝗘𝗥 is alive, menu commands set");
+    const chat = await tg("getChat", { chat_id: DB_CHANNEL_ID });
+    return res.status(200).send(`🤖 SUPPORT BOT CLONER alive | DB: ${chat.ok ? chat.result.title : chat.description}`);
   }
   const update = req.body || {};
   let { db, pinnedId } = await loadDB();
@@ -166,6 +167,17 @@ module.exports = async (req, res) => {
     const state = db.states[uid], cmd = text.split(" ")[0].toLowerCase();
     const deleteUserMsg = () => tg("deleteMessage", { chat_id:chatId, message_id:msg.message_id });
 
+    if (cmd === "/dbtest") {
+      await deleteUserMsg();
+      const chat = await tg("getChat", { chat_id: DB_CHANNEL_ID });
+      const pinned = chat.result && chat.result.pinned_message;
+      const test = await tg("sendMessage", { chat_id: DB_CHANNEL_ID, text: "🔐 DB TEST from bot" });
+      let pin = { ok:false, description:"no message to pin" };
+      if (test.ok) pin = await tg("pinChatMessage", { chat_id: DB_CHANNEL_ID, message_id: test.result.message_id });
+      await send(chatId, `🔐 <b>DB TEST</b>\n\n${quote(`Channel ID: ${DB_CHANNEL_ID}\nGetChat: ${chat.ok ? chat.result.title : chat.description}\nPinned: ${pinned ? (pinned.text||"").slice(0,60) : "NONE"}\nSend: ${test.ok ? "OK ✅" : test.description}\nPin: ${pin.ok ? "OK ✅" : pin.description}`)}`);
+      return res.json({ok:true});
+    }
+
     if (msg.reply_to_message && msg.reply_to_message.text && msg.reply_to_message.text.includes("USER_ID:")) {
       const targetId = Number((msg.reply_to_message.text.match(/USER_ID:(\d+)/)||[])[1]);
       const botUsername = (msg.reply_to_message.text.match(/BOT:@([a-z0-9_]+)/i)||[])[1];
@@ -201,7 +213,7 @@ module.exports = async (req, res) => {
       await show(uid, chatId, bots.length?`📊 <b>𝗦𝗧𝗔𝗧𝗦</b>\n\n${quote(bots.map(o=>`🤖 @${o.username}: ${o.count||0} msgs`).join("\n"))}`:`❌ No bot yet`, mainMenu());
       await save(); return res.json({ok:true}); }
     if (cmd === "/ban" || cmd === "/unban") { await show(uid, chatId, `↩️ Reply to user message with ${cmd}`, mainMenu()); await save(); return res.json({ok:true}); }
-    if (uid===ADMIN_ID && cmd==="/admin") { await deleteUserMsg(); await show(uid, chatId, `👑 <b>𝗔𝗗𝗠𝗜𝗡</b>\n\n${quote(`Bots: ${Object.keys(db.owners).length}\nPending: ${Object.keys(db.pending).length}`)}\n\n/users /pending`); await save(); return res.json({ok:true}); }
+    if (uid===ADMIN_ID && cmd==="/admin") { await deleteUserMsg(); await show(uid, chatId, `👑 <b>𝗔𝗗𝗠𝗜𝗡</b>\n\n${quote(`Bots: ${Object.keys(db.owners).length}\nPending: ${Object.keys(db.pending).length}`)}\n\n/users /pending /dbtest`); await save(); return res.json({ok:true}); }
     if (uid===ADMIN_ID && cmd==="/users") { await deleteUserMsg(); const all=Object.values(db.owners);
       await show(uid, chatId, all.length?quote(all.map(o=>`@${o.username} | ${o.ownerId}`).join("\n")):"No bots yet"); await save(); return res.json({ok:true}); }
     if (uid===ADMIN_ID && cmd==="/pending") { await deleteUserMsg(); await show(uid, chatId, `⏳ Pending: ${Object.keys(db.pending).length}`); await save(); return res.json({ok:true}); }
