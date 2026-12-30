@@ -84,7 +84,8 @@ const menuText = `🤖 <b>𝗦𝗨𝗣𝗣𝗢𝗥𝗧 𝗕𝗢𝗧 𝗖𝗟𝗢
 const botCard = o => `🎧 <b>${esc(o.name)}</b>\n${LINE}\n${quote(`🤖 @${esc(o.username)}\n🔗 https://t.me/${o.username}\n📩 Messages: ${o.count||0}\n⛔ Banned: ${(o.banned||[]).length}\n🏷️ Logo: ${o.branding ? "ON" : "REMOVED ✅"}\n🟢 Status: LIVE`)}\n\n👑 Manage inside your bot.`;
 const botButtons = o => btn([
   [{text:"👑 My Bot", url:`https://t.me/${o.username}`}, {text:"✨ No Logo", callback_data:`removebranding_${o.username}`}],
-  [{text:"➕ Add Bot", callback_data:"create"}, {text:"🏠 Menu", callback_data:"menu"}]
+  [{text:"🗑️ Delete", callback_data:`deletebot_${o.username}`}, {text:"➕ Add Bot", callback_data:"create"}],
+  [{text:"🗂️ My Bots", callback_data:"mybot"}, {text:"🏠 Menu", callback_data:"menu"}]
 ]);
 const cancelBtn = () => btn([[{text:"❌ Cancel", callback_data:"menu"}, {text:"🏠 Menu", callback_data:"menu"}]]);
 
@@ -157,12 +158,11 @@ module.exports = async (req, res) => {
     if (!msg) return res.json({ok:true});
     const uid = msg.from.id, chatId = msg.chat.id, text = (msg.text||"").trim();
 
-    // OWNER / CREATOR
+    // OWNER / CREATOR - message does NOT disappear
     if (uid === owner.ownerId) {
       const replyId = msg.reply_to_message && msg.reply_to_message.message_id;
       const targetId = replyId ? db.msgMap[`${owner.username}:${replyId}`] : null;
       if (targetId) {
-        await delClone(chatId, msg.message_id);
         if (text === "/ban" || text === "/unban") {
           owner.banned = text==="/ban" ? [...new Set([...(owner.banned||[]),targetId])] : (owner.banned||[]).filter(x=>x!==targetId);
           await save();
@@ -175,14 +175,12 @@ module.exports = async (req, res) => {
       }
       if (owner.editing === "welcome" && text && !text.startsWith("/")) {
         owner.welcome = text; delete owner.editing;
-        await delClone(chatId, msg.message_id);
         await save();
         await sendClone(chatId, `✅ <b>Welcome updated</b>\n${LINE}\n${esc(text)}`, ownerPanel());
         return res.json({ok:true});
       }
       if (owner.editing === "name" && text && !text.startsWith("/")) {
         owner.name = text; delete owner.editing;
-        await delClone(chatId, msg.message_id);
         await save(); await activateBot(owner);
         await sendClone(chatId, `✅ <b>Brand updated</b>\n${LINE}\n🏷️ ${esc(text)}`, ownerPanel());
         return res.json({ok:true});
@@ -201,8 +199,6 @@ module.exports = async (req, res) => {
     if ((owner.banned||[]).includes(uid)) return res.json({ok:true});
 
     owner.count = (owner.count||0) + 1;
-
-    // Creator gets the message
     let fwd;
     if (text) {
       fwd = await tgWith(owner.token, "sendMessage", {
@@ -217,7 +213,7 @@ module.exports = async (req, res) => {
     else await send(owner.ownerId, `⚠️ Open @${owner.username} and tap Start so messages enter there.\n\n${esc(msg.from.first_name)}: ${esc(text)}`);
     await save();
 
-    // Show Message Sent, then delete it, user message stays
+    // Message sent shows, then deletes, user message stays
     const sentNotice = await tgWith(owner.token, "sendMessage", { chat_id:chatId, text:"✅ Message sent" });
     await sleep(1500);
     if (sentNotice.ok) await delClone(chatId, sentNotice.result.message_id);
@@ -235,8 +231,6 @@ module.exports = async (req, res) => {
     if (m.ok) db.ui[uid] = m.result.message_id;
     return db.ui[uid];
   }
-
-  // Generating animation in same message box
   async function generating(uid, chatId, name, username) {
     const frames = [
       `⏳ <b>𝗚𝗘𝗡𝗘𝗥𝗔𝗧𝗜𝗡𝗚 𝗕𝗢𝗧...</b>\n${LINE}\n${quote(`🎧 ${esc(name)}\n🤖 @${username}`)}\n\n▓░░░░░░░░░ 10%`,
@@ -245,12 +239,8 @@ module.exports = async (req, res) => {
       `⏳ <b>𝗚𝗘𝗡𝗘𝗥𝗔𝗧𝗜𝗡𝗚 𝗕𝗢𝗧...</b>\n${LINE}\n${quote(`🎧 ${esc(name)}\n🤖 @${username}`)}\n\n▓▓▓▓▓▓▓▓░░ 90%\n👑 Setting owner panel...`,
       `✅ <b>𝗚𝗘𝗡𝗘𝗥𝗔𝗧𝗜𝗡𝗚 𝗖𝗢𝗠𝗣𝗟𝗘𝗧𝗘</b>\n${LINE}\n${quote(`🎧 ${esc(name)}\n🤖 @${username}`)}\n\n▓▓▓▓▓▓▓▓▓▓ 100%`
     ];
-    for (const frame of frames) {
-      await show(uid, chatId, frame);
-      await sleep(800);
-    }
+    for (const frame of frames) { await show(uid, chatId, frame); await sleep(800); }
   }
-
   async function startCreate(uid, chatId) {
     db.states[uid] = { step:"ask_brand" };
     const price = uid === ADMIN_ID ? `👑 Admin: FREE\n✨ No logo` : `💰 Price: ₦3,000 forever`;
@@ -281,7 +271,8 @@ module.exports = async (req, res) => {
     await save();
   }
   const liveButtons = username => btn([
-    [{text:"👑 My Bot", url:`https://t.me/${username}`}, {text:"🏠 Menu", callback_data:"menu"}]
+    [{text:"👑 My Bot", url:`https://t.me/${username}`}, {text:"🗂️ My Bots", callback_data:"mybot"}],
+    [{text:"🗑️ Delete", callback_data:`deletebot_${username}`}, {text:"🏠 Menu", callback_data:"menu"}]
   ]);
   const liveText = (name, username, admin) => `🎉 <b>𝗕𝗢𝗧 𝗥𝗘𝗔𝗗𝗬</b>\n${LINE}\n${quote(`🎧 ${esc(name)}\n🤖 @${username}\n🔗 https://t.me/${username}${admin ? "\n👑 Admin: FREE\n🏷️ Logo: REMOVED ✨" : ""}`)}\n\n✅ Setup done automatically.\n👑 Tap My Bot and tap Start.`;
 
@@ -297,6 +288,24 @@ module.exports = async (req, res) => {
         btn([[{text:"🛠️ Create",callback_data:"create"},{text:"🏠 Menu",callback_data:"menu"}]])); await save(); }
       else if (data === "support") { db.states[uid]={step:"support_admin"}; await show(uid, chatId, `💬 <b>𝗦𝗨𝗣𝗣𝗢𝗥𝗧</b>\n${LINE}\n${quote(`✍️ Send your message\n💬 Admin will reply`)}`, cancelBtn()); await save(); }
       else if (data.startsWith("bot_")) { const o=db.owners[data.slice(4)]; if(o && o.ownerId===uid) { if(uid===ADMIN_ID) o.branding=false; await show(uid, chatId, botCard(o), botButtons(o)); } await save(); }
+      else if (data.startsWith("deletebot_")) {
+        const username = data.slice(10), o = db.owners[username];
+        if (!o || o.ownerId !== uid) { await show(uid, chatId, `❌ Not your bot.`, mainMenu()); await save(); return res.json({ok:true}); }
+        await show(uid, chatId, `🗑️ <b>𝗗𝗘𝗟𝗘𝗧𝗘 𝗕𝗢𝗧?</b>\n${LINE}\n${quote(`🎧 ${esc(o.name)}\n🤖 @${o.username}`)}\n\n⚠️ Bot will stop working.\n⚠️ This cannot be undone.`,
+          btn([[{text:"🗑️ Yes Delete", callback_data:`confirmdelete_${username}`}, {text:"❌ Cancel", callback_data:`bot_${username}`}]]));
+        await save();
+      }
+      else if (data.startsWith("confirmdelete_")) {
+        const username = data.slice(14), o = db.owners[username];
+        if (!o || o.ownerId !== uid) { await show(uid, chatId, `❌ Not your bot.`, mainMenu()); await save(); return res.json({ok:true}); }
+        if (o.token) await tgWith(o.token, "deleteWebhook", { drop_pending_updates:true });
+        delete db.owners[username];
+        Object.keys(db.msgMap).forEach(k => { if (k.startsWith(username + ":")) delete db.msgMap[k]; });
+        await save();
+        await logDB(`🗑️ <b>BOT DELETED</b>\n🤖 @${esc(username)}\n👤 ${uid}`);
+        await show(uid, chatId, `🗑️ <b>𝗕𝗢𝗧 𝗗𝗘𝗟𝗘𝗧𝗘𝗗</b>\n${LINE}\n${quote(`🤖 @${username}\n✅ Removed successfully`)}`, mainMenu());
+        await save();
+      }
       else if (data === "removebranding") await startRemoveBranding(uid, chatId);
       else if (data.startsWith("removebranding_")) await startRemoveBranding(uid, chatId, data.slice(15));
       else if (data === "paid_create" || data === "paid_branding") {
@@ -316,7 +325,6 @@ module.exports = async (req, res) => {
           db.owners[pending.username] = owner;
           await save(); await activateBot(owner);
           await logDB(`🎉 <b>NEW REAL BOT LIVE</b>\n${esc(pending.name)} @${esc(pending.username)}`);
-          // Generating animation for user, then Bot Ready
           const m = await send(targetId, `⏳ <b>𝗚𝗘𝗡𝗘𝗥𝗔𝗧𝗜𝗡𝗚 𝗕𝗢𝗧...</b>`);
           if (m.ok) db.ui[targetId] = m.result.message_id;
           await generating(Number(targetId), Number(targetId), pending.name, pending.username);
@@ -349,7 +357,6 @@ module.exports = async (req, res) => {
       const targetId = Number((msg.reply_to_message.text.match(/USER_ID:(\d+)/)||[])[1]);
       if (targetId && uid === ADMIN_ID && text) {
         await tg("sendMessage", { chat_id:targetId, text });
-        await deleteUserMsg();
         return res.json({ok:true});
       }
     }
@@ -375,11 +382,9 @@ module.exports = async (req, res) => {
       await save(); return res.json({ok:true});
     }
 
-    // 1. BRAND NAME
     if (state && state.step==="ask_brand" && text) {
       await deleteUserMsg();
       db.states[uid]={step:"await_token",name:text};
-      // 2. GET TOKEN FROM BOTFATHER
       await show(uid, chatId,
         `🔑 <b>𝗚𝗘𝗧 𝗧𝗢𝗞𝗘𝗡 𝗙𝗥𝗢𝗠 𝗕𝗢𝗧𝗙𝗔𝗧𝗛𝗘𝗥</b>\n${LINE}\n${quote(`🏷️ Brand Name: ${esc(text)}`)}\n\n<b>How to create your bot:</b>\n1️⃣ Tap 🤖 BotFather below\n2️⃣ Send <b>/newbot</b>\n3️⃣ Send your Brand Name as bot name\n4️⃣ Send username ending with <b>bot</b>\nExample: mysupportbot\nIf username is taken, BotFather will tell you, try another one.\n5️⃣ BotFather will give you 🔑 <b>TOKEN</b>\n6️⃣ Copy token, come back here, paste it\n\n⚠️ Token is secret, paste only here.`,
         btn([
@@ -389,9 +394,8 @@ module.exports = async (req, res) => {
       await save(); return res.json({ok:true});
     }
 
-    // 3. PASTE TOKEN -> 4. TOKEN DISAPPEARS -> 5. GENERATING -> 6. BOT READY
     if (state && state.step==="await_token" && text) {
-      await deleteUserMsg(); // token disappears
+      await deleteUserMsg();
       const token=text.trim();
       if (!/^\d+:[A-Za-z0-9_-]{30,}$/.test(token)) { await show(uid, chatId, `❌ <b>𝗡𝗢𝗧 𝗔 𝗧𝗢𝗞𝗘𝗡</b>\n${LINE}\n🔑 Get token from BotFather and paste it here.`, cancelBtn()); await save(); return res.json({ok:true}); }
       const me = await tgWith(token, "getMe", {});
