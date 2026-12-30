@@ -13,6 +13,23 @@ async function tg(method, body = {}) {
 const send = (chat_id, text, reply_markup) => tg("sendMessage", { chat_id, text, parse_mode: "HTML", reply_markup });
 const esc = s => String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 const btn = rows => ({ inline_keyboard: rows });
+const quote = t => `<blockquote>${t}</blockquote>`;
+
+async function setCommands() {
+  await tg("setMyCommands", { commands: [
+    { command:"start", description:"Open bot" },
+    { command:"create", description:"Create support bot" },
+    { command:"mybot", description:"My bots" },
+    { command:"menu", description:"Main menu" },
+    { command:"how", description:"How it works" },
+    { command:"support", description:"Contact support" },
+    { command:"removebranding", description:"Remove branding" },
+    { command:"setwelcome", description:"Set welcome message" },
+    { command:"stats", description:"Bot stats" },
+    { command:"cancel", description:"Cancel" }
+  ]});
+  await tg("setChatMenuButton", { menu_button:{ type:"commands" } });
+}
 
 async function loadDB() {
   const chat = await tg("getChat", { chat_id: DB_CHANNEL_ID });
@@ -26,7 +43,7 @@ async function saveDB(db, pinnedId) {
   const text = `🔐 𝗦𝗨𝗣𝗣𝗢𝗥𝗧 𝗖𝗟𝗢𝗡𝗘𝗥 𝗗𝗔𝗧𝗔𝗕𝗔𝗦𝗘\nDB_START\n${JSON.stringify(db)}\nDB_END`;
   if (pinnedId) {
     const r = await tg("editMessageText", { chat_id: DB_CHANNEL_ID, message_id: pinnedId, text });
-    if (r.ok) return pinnedId;
+    if (r.ok || (r.description && r.description.includes("not modified"))) return pinnedId;
   }
   const m = await tg("sendMessage", { chat_id: DB_CHANNEL_ID, text });
   if (m.ok) {
@@ -41,104 +58,104 @@ const branding = o => o.branding ? `\n\n━━━━━━━━━━━━━�
 
 function mainMenu() {
   return btn([
-    [{ text:"🤖 Create My Support Bot", callback_data:"create" }],
-    [{ text:"🎧 My Bots", callback_data:"mybot" }, { text:"➕ Create Another Bot", callback_data:"create" }],
-    [{ text:"🚫 Remove Branding", callback_data:"removebranding" }],
-    [{ text:"📖 How It Works", callback_data:"how" }, { text:"🎧 Support", callback_data:"support" }]
+    [{ text:"🤖 Create Bot", callback_data:"create" }, { text:"🎧 My Bots", callback_data:"mybot" }],
+    [{ text:"➕ Another Bot", callback_data:"create" }, { text:"🚫 No Branding", callback_data:"removebranding" }],
+    [{ text:"📖 How", callback_data:"how" }, { text:"🎧 Support", callback_data:"support" }]
   ]);
 }
-const botCard = o => `🎧 <b>${esc(o.name)}</b>\n🤖 @${esc(o.username)}\n🔗 https://t.me/${BOT_USERNAME}?start=${o.username}\n📩 Messages: ${o.count||0}\n🚫 Banned: ${(o.banned||[]).length}\n🤖 Branding: ${o.branding ? "ON" : "REMOVED ✅"}`;
+const botCard = o => `🎧 <b>${esc(o.name)}</b>\n\n${quote(`🤖 @${esc(o.username)}\n🔗 https://t.me/${BOT_USERNAME}?start=${o.username}\n📩 Messages: ${o.count||0}\n🚫 Banned: ${(o.banned||[]).length}\n🤖 Branding: ${o.branding ? "ON" : "REMOVED ✅"}`)}`;
 const botButtons = o => btn([
-  [{text:"✏️ Set Welcome", callback_data:`welcome_${o.username}`}],
-  [{text:"🚫 Remove Branding", callback_data:`removebranding_${o.username}`}],
-  [{text:"➕ Create Another Bot", callback_data:"create"}],
-  [{text:"🏠 Menu", callback_data:"menu"}]
+  [{text:"✏️ Welcome", callback_data:`welcome_${o.username}`}, {text:"🚫 No Branding", callback_data:`removebranding_${o.username}`}],
+  [{text:"➕ Another Bot", callback_data:"create"}, {text:"🏠 Menu", callback_data:"menu"}]
 ]);
+const cancelBtn = () => btn([[{text:"❌ Cancel", callback_data:"menu"}]]);
 
 module.exports = async (req, res) => {
-  if (req.method !== "POST") return res.status(200).send("🤖 𝗦𝗨𝗣𝗣𝗢𝗥𝗧 𝗕𝗢𝗧 𝗖𝗟𝗢𝗡𝗘𝗥 is alive");
+  if (req.method !== "POST") {
+    await setCommands();
+    return res.status(200).send("🤖 𝗦𝗨𝗣𝗣𝗢𝗥𝗧 𝗕𝗢𝗧 𝗖𝗟𝗢𝗡𝗘𝗥 is alive, menu commands set");
+  }
   const update = req.body || {};
   let { db, pinnedId } = await loadDB();
   db.owners=db.owners||{}; db.states=db.states||{}; db.pending=db.pending||{}; db.ui=db.ui||{};
   const save = async () => { pinnedId = await saveDB(db, pinnedId); };
 
-  // EDIT SAME MESSAGE BOX
   async function show(uid, chatId, text, reply_markup, forceNew=false) {
     const mid = db.ui[uid];
     if (!forceNew && mid) {
       const r = await tg("editMessageText", { chat_id:chatId, message_id:mid, text, parse_mode:"HTML", reply_markup });
-      if (r.ok) return mid;
+      if (r.ok || (r.description && r.description.includes("not modified"))) return mid;
     }
     const m = await send(chatId, text, reply_markup);
     if (m.ok) db.ui[uid] = m.result.message_id;
     return db.ui[uid];
   }
-
   async function startCreate(uid, chatId) {
     db.states[uid] = { step:"ask_brand" };
-    await show(uid, chatId, `🤖 <b>𝗖𝗥𝗘𝗔𝗧𝗘 𝗦𝗨𝗣𝗣𝗢𝗥𝗧 𝗕𝗢𝗧</b>\n\nPrice: <b>₦3,000</b> forever\n\nSend your <b>Brand Name</b>\n\nExample: 🤖 𝗦𝗨𝗣𝗣𝗢𝗥𝗧 𝗕𝗢𝗧`, btn([[{text:"❌ Cancel", callback_data:"menu"}]]));
+    await show(uid, chatId, `🤖 <b>𝗖𝗥𝗘𝗔𝗧𝗘 𝗕𝗢𝗧</b>\n\n${quote(`Price: ₦3,000 forever\nNo token needed ✅`)}\n\nSend your <b>Brand Name</b>\n\nExample: 🤖 𝗦𝗨𝗣𝗣𝗢𝗥𝗧 𝗕𝗢𝗧`, cancelBtn());
     await save();
   }
   async function showMyBots(uid, chatId) {
     const bots = myBots(db, uid);
     if (!bots.length) return show(uid, chatId, `❌ You have no bot yet.`, mainMenu());
     if (bots.length === 1) return show(uid, chatId, botCard(bots[0]), botButtons(bots[0]));
-    return show(uid, chatId, `🎧 <b>𝗠𝗬 𝗕𝗢𝗧𝗦 (${bots.length})</b>\n\nTap one to manage it:`,
-      btn([...bots.map(o=>[{text:`🤖 ${o.name} (@${o.username})`, callback_data:`bot_${o.username}`}]), [{text:"➕ Create Another Bot", callback_data:"create"}]]));
+    return show(uid, chatId, `🎧 <b>𝗠𝗬 𝗕𝗢𝗧𝗦 (${bots.length})</b>\n\nTap one:`,
+      btn([...bots.map(o=>[{text:`🤖 @${o.username}`, callback_data:`bot_${o.username}`}]), [{text:"➕ Another Bot", callback_data:"create"}, {text:"🏠 Menu", callback_data:"menu"}]]));
   }
   async function startRemoveBranding(uid, chatId, username) {
     const all = myBots(db, uid), bots = all.filter(o=>o.branding);
     if (!all.length) return show(uid, chatId, `❌ Create a bot first.`, mainMenu());
-    if (!bots.length) return show(uid, chatId, `✅ Branding already removed from all your bots.`, mainMenu());
+    if (!bots.length) return show(uid, chatId, `✅ Branding already removed.`, mainMenu());
     const o = username ? db.owners[username] : (bots.length===1 ? bots[0] : null);
-    if (!o) return show(uid, chatId, `🚫 <b>𝗥𝗘𝗠𝗢𝗩𝗘 𝗕𝗥𝗔𝗡𝗗𝗜𝗡𝗚</b>\n\nChoose which bot:`,
-      btn(bots.map(x=>[{text:`🤖 ${x.name} (@${x.username})`, callback_data:`removebranding_${x.username}`} ])));
+    if (!o) return show(uid, chatId, `🚫 <b>𝗥𝗘𝗠𝗢𝗩𝗘 𝗕𝗥𝗔𝗡𝗗𝗜𝗡𝗚</b>\n\nChoose bot:`,
+      btn(bots.map(x=>[{text:`🤖 @${x.username}`, callback_data:`removebranding_${x.username}`} ])));
     if (o.ownerId !== uid) return show(uid, chatId, `❌ Not your bot.`, mainMenu());
-    if (!o.branding) return show(uid, chatId, `✅ Branding already removed for @${o.username}`, mainMenu());
-    db.states[uid] = { step:"await_pay_branding", username:o.username };
-    await show(uid, chatId, `🚫 <b>𝗥𝗘𝗠𝗢𝗩𝗘 𝗕𝗥𝗔𝗡𝗗𝗜𝗡𝗚</b>\n\n🎧 ${esc(o.name)}\n🤖 @${o.username}\n\nRemove "Made with @${BOT_USERNAME}" forever.\n\nPrice: <b>₦2,000</b>\n\n${PAYMENT}\n\nAfter payment, tap I Have Paid.`,
-      btn([[{text:"✅ I Have Paid", callback_data:"paid_branding"}],[{text:"❌ Cancel", callback_data:"menu"}]]));
+    if (!o.branding) return show(uid, chatId, `✅ Already removed @${o.username}`, mainMenu());
+    db.states[uid] = { step:"await_pay_branding", username:o.username, name:o.name };
+    await show(uid, chatId, `🚫 <b>𝗥𝗘𝗠𝗢𝗩𝗘 𝗕𝗥𝗔𝗡𝗗𝗜𝗡𝗚</b>\n\n${quote(`🎧 ${esc(o.name)}\n🤖 @${o.username}\nPrice: ₦2,000`)}\n\n${quote(PAYMENT)}\n\nAfter payment, tap Paid.`,
+      btn([[{text:"✅ Paid", callback_data:"paid_branding"}, {text:"❌ Cancel", callback_data:"menu"}]]));
     await save();
   }
 
   try {
     if (update.callback_query) {
       const q = update.callback_query, uid = q.from.id, chatId = q.message.chat.id, data = q.data;
-      db.ui[uid] = q.message.message_id; // same box
+      db.ui[uid] = q.message.message_id;
       await tg("answerCallbackQuery", { callback_query_id: q.id });
 
       if (data === "create") await startCreate(uid, chatId);
-      else if (data === "mybot") await showMyBots(uid, chatId);
-      else if (data === "menu") { delete db.states[uid]; await show(uid, chatId, `🤖 <b>𝗦𝗨𝗣𝗣𝗢𝗥𝗧 𝗕𝗢𝗧 𝗖𝗟𝗢𝗡𝗘𝗥</b>\n\n/create /mybot /how /support`, mainMenu()); await save(); }
-      else if (data === "how") await show(uid, chatId, `📖 <b>𝗛𝗢𝗪 𝗜𝗧 𝗪𝗢𝗥𝗞𝗦</b>\n\n1️⃣ /create\n2️⃣ Submit Brand Name\n3️⃣ Submit Bot Username\n4️⃣ Pay and send proof\n5️⃣ Get your bot link\n6️⃣ Restricted users message you through it\n7️⃣ Reply here, bot delivers it\n\n➕ Create another anytime`, btn([[{text:"🤖 Create Bot", callback_data:"create"}],[{text:"🏠 Menu", callback_data:"menu"}]]));
-      else if (data === "support") { db.states[uid]={step:"support_admin"}; await show(uid, chatId, `🎧 <b>𝗦𝗨𝗣𝗣𝗢𝗥𝗧</b>\n\nSend your message, admin will reply.\n/cancel to exit`, btn([[{text:"❌ Cancel", callback_data:"menu"}]])); await save(); }
-      else if (data.startsWith("bot_")) { const o=db.owners[data.slice(4)]; if(o && o.ownerId===uid) await show(uid, chatId, botCard(o), botButtons(o)); }
-      else if (data.startsWith("welcome_")) { db.states[uid]={step:"set_welcome", username:data.slice(8)}; await show(uid, chatId, `✏️ Send new welcome message for @${data.slice(8)}`, btn([[{text:"❌ Cancel", callback_data:"menu"}]])); await save(); }
+      else if (data === "mybot") { await showMyBots(uid, chatId); await save(); }
+      else if (data === "menu") { delete db.states[uid]; await show(uid, chatId, `🤖 <b>𝗦𝗨𝗣𝗣𝗢𝗥𝗧 𝗕𝗢𝗧 𝗖𝗟𝗢𝗡𝗘𝗥</b>\n\n${quote(`Create your own support bot\nBrand Name + Bot Username ✅`)}`, mainMenu()); await save(); }
+      else if (data === "how") { await show(uid, chatId, `📖 <b>𝗛𝗢𝗪 𝗜𝗧 𝗪𝗢𝗥𝗞𝗦</b>\n\n${quote(`1. Create Bot\n2. Brand Name\n3. Bot Username\n4. Pay + proof\n5. Admin approves\n6. Bot created ✅`)}\n\nRestricted users message you through your link.`, btn([[{text:"🤖 Create Bot",callback_data:"create"},{text:"🏠 Menu",callback_data:"menu"}]])); await save(); }
+      else if (data === "support") { db.states[uid]={step:"support_admin"}; await show(uid, chatId, `🎧 <b>𝗦𝗨𝗣𝗣𝗢𝗥𝗧</b>\n\n${quote(`Send your message\nAdmin will reply`)}`, cancelBtn()); await save(); }
+      else if (data.startsWith("bot_")) { const o=db.owners[data.slice(4)]; if(o && o.ownerId===uid) await show(uid, chatId, botCard(o), botButtons(o)); await save(); }
+      else if (data.startsWith("welcome_")) { db.states[uid]={step:"set_welcome",username:data.slice(8)}; await show(uid, chatId, `✏️ Send new welcome for @${data.slice(8)}`, cancelBtn()); await save(); }
       else if (data === "removebranding") await startRemoveBranding(uid, chatId);
       else if (data.startsWith("removebranding_")) await startRemoveBranding(uid, chatId, data.slice(15));
       else if (data === "paid_create" || data === "paid_branding") {
         db.states[uid] = { ...(db.states[uid]||{}), step: data==="paid_create" ? "proof_create" : "proof_branding" };
-        await show(uid, chatId, `📸 Send payment proof screenshot now.`, btn([[{text:"❌ Cancel", callback_data:"menu"}]])); await save();
+        await show(uid, chatId, `📸 <b>Send payment proof</b>\n\n${quote(`Screenshot of transfer`)}`, cancelBtn()); await save();
       }
       else if (data.startsWith("approve_") || data.startsWith("reject_")) {
         if (uid !== ADMIN_ID) return res.json({ok:true});
         const [action,type,targetId] = data.split("_");
         const pending = db.pending[targetId];
-        if (!pending) { await show(uid, chatId, "❌ Pending not found / already handled."); return res.json({ok:true}); }
+        if (!pending) { await show(uid, chatId, "❌ Pending not found."); await save(); return res.json({ok:true}); }
         delete db.pending[targetId];
         if (action === "reject") { await save(); await send(targetId, `❌ Payment rejected. /support`); await show(uid, chatId, `❌ Rejected`); }
         else if (type === "create") {
           db.owners[pending.username] = { ownerId:Number(targetId), name:pending.name, username:pending.username,
             welcome:`🎧 Welcome to ${pending.name} Support\n\nSend your message here, we will reply soon.`, branding:true, banned:[], count:0 };
           await save(); await logDB(`✅ <b>NEW BOT</b>\n${esc(pending.name)} @${esc(pending.username)}\nOwner: ${targetId}`);
-          await send(targetId, `🎉 <b>𝗕𝗢𝗧 𝗖𝗥𝗘𝗔𝗧𝗘𝗗</b>\n\n🎧 <b>${esc(pending.name)}</b>\n🤖 @${pending.username}\n🔗 https://t.me/${BOT_USERNAME}?start=${pending.username}\n\n➕ /create another\n🎧 /mybot`, mainMenu());
+          await send(targetId, `🎉 <b>𝗕𝗢𝗧 𝗖𝗥𝗘𝗔𝗧𝗘𝗗</b>\n\n${quote(`🎧 ${esc(pending.name)}\n🤖 @${pending.username}\n🔗 https://t.me/${BOT_USERNAME}?start=${pending.username}`)}\n\nPut link in bio/channel ✅`, mainMenu());
           await show(uid, chatId, `✅ Approved @${pending.username}`);
         } else {
           const o = db.owners[pending.username]; if (o) o.branding=false;
           await save(); await logDB(`🚫 <b>BRANDING REMOVED</b> @${esc(pending.username||"")}`);
-          await send(targetId, `🎉 <b>𝗕𝗥𝗔𝗡𝗗𝗜𝗡𝗚 𝗥𝗘𝗠𝗢𝗩𝗘𝗗</b>\n\n🤖 @${pending.username} is now clean ✅`);
-          await show(uid, chatId, `✅ Branding removed @${pending.username}`);
+          await send(targetId, `🎉 <b>𝗕𝗥𝗔𝗡𝗗𝗜𝗡𝗚 𝗥𝗘𝗠𝗢𝗩𝗘𝗗</b>\n\n${quote(`🤖 @${pending.username} is now clean ✅`)}`);
+          await show(uid, chatId, `✅ Removed @${pending.username}`);
         }
+        await save();
       }
       return res.json({ok:true});
     }
@@ -156,10 +173,10 @@ module.exports = async (req, res) => {
       if (targetId && ((owner && owner.ownerId===uid) || uid===ADMIN_ID)) {
         if ((cmd==="/ban"||cmd==="/unban") && owner) {
           owner.banned = cmd==="/ban" ? [...new Set([...(owner.banned||[]),targetId])] : (owner.banned||[]).filter(x=>x!==targetId);
-          await save(); await send(chatId, cmd==="/ban" ? `🚫 Banned from @${owner.username}` : `✅ Unbanned from @${owner.username}`);
+          await save(); await send(chatId, cmd==="/ban" ? `🚫 Banned @${owner.username}` : `✅ Unbanned @${owner.username}`);
           return res.json({ok:true});
         }
-        if (text) await send(targetId, (owner?`🎧 <b>${esc(owner.name)}</b>\n\n`:`🎧 <b>Support</b>\n\n`)+esc(text)+(owner?branding(owner):""));
+        if (text) await send(targetId, (owner?`🎧 <b>${esc(owner.name)}</b>\n\n`:`🎧 <b>Support</b>\n\n`)+quote(esc(text))+(owner?branding(owner):""));
         else await tg("copyMessage", { chat_id:targetId, from_chat_id:chatId, message_id:msg.message_id });
         await send(chatId, `✅ Reply sent`);
         return res.json({ok:true});
@@ -170,94 +187,95 @@ module.exports = async (req, res) => {
     if (cmd === "/create") { await deleteUserMsg(); await startCreate(uid, chatId); return res.json({ok:true}); }
     if (cmd === "/mybot" || cmd === "/mybots") { await deleteUserMsg(); await showMyBots(uid, chatId); await save(); return res.json({ok:true}); }
     if (cmd === "/menu") { await deleteUserMsg(); await show(uid, chatId, `🤖 <b>𝗦𝗨𝗣𝗣𝗢𝗥𝗧 𝗕𝗢𝗧 𝗖𝗟𝗢𝗡𝗘𝗥</b>`, mainMenu()); await save(); return res.json({ok:true}); }
-    if (cmd === "/how") { await deleteUserMsg(); await show(uid, chatId, `📖 /create → Brand Name → Bot Username → Pay → Get link\n\n➕ Create another anytime: /create`, mainMenu()); await save(); return res.json({ok:true}); }
-    if (cmd === "/support") { await deleteUserMsg(); db.states[uid]={step:"support_admin"}; await show(uid, chatId, `🎧 Send your message to admin.\n/cancel to exit`); await save(); return res.json({ok:true}); }
+    if (cmd === "/how") { await deleteUserMsg(); await show(uid, chatId, `📖 <b>𝗛𝗢𝗪</b>\n\n${quote(`/create\nBrand Name\nBot Username\nPay + proof\nBot created ✅`)}`, mainMenu()); await save(); return res.json({ok:true}); }
+    if (cmd === "/support") { await deleteUserMsg(); db.states[uid]={step:"support_admin"}; await show(uid, chatId, `🎧 Send message to admin`, cancelBtn()); await save(); return res.json({ok:true}); }
     if (cmd === "/removebranding") { await deleteUserMsg(); await startRemoveBranding(uid, chatId); return res.json({ok:true}); }
     if (cmd === "/setwelcome") {
       await deleteUserMsg(); const bots=myBots(db,uid);
-      if (!bots.length) await show(uid, chatId, `❌ Create a bot first /create`, mainMenu());
-      else if (bots.length===1) { db.states[uid]={step:"set_welcome",username:bots[0].username}; await show(uid, chatId, `✏️ Send new welcome for @${bots[0].username}`); }
-      else await show(uid, chatId, `✏️ Choose bot:`, btn(bots.map(o=>[{text:`🤖 ${o.name} (@${o.username})`,callback_data:`welcome_${o.username}`} ])));
+      if (!bots.length) await show(uid, chatId, `❌ Create bot first`, mainMenu());
+      else if (bots.length===1) { db.states[uid]={step:"set_welcome",username:bots[0].username}; await show(uid, chatId, `✏️ Send welcome @${bots[0].username}`, cancelBtn()); }
+      else await show(uid, chatId, `✏️ Choose bot:`, btn(bots.map(o=>[{text:`🤖 @${o.username}`,callback_data:`welcome_${o.username}`} ])));
       await save(); return res.json({ok:true});
     }
     if (cmd === "/stats") { await deleteUserMsg(); const bots=myBots(db,uid);
-      await show(uid, chatId, bots.length?`📊 <b>𝗦𝗧𝗔𝗧𝗦</b>\n\n`+bots.map(o=>`🤖 @${o.username}: ${o.count||0} messages, ${(o.banned||[]).length} banned`).join("\n"):`❌ No bot yet /create`, mainMenu());
+      await show(uid, chatId, bots.length?`📊 <b>𝗦𝗧𝗔𝗧𝗦</b>\n\n${quote(bots.map(o=>`🤖 @${o.username}: ${o.count||0} msgs`).join("\n"))}`:`❌ No bot yet`, mainMenu());
       await save(); return res.json({ok:true}); }
-    if (cmd === "/ban" || cmd === "/unban") { await show(uid, chatId, `↩️ Reply to the user's message with ${cmd}`, mainMenu()); return res.json({ok:true}); }
-    if (uid===ADMIN_ID && cmd==="/admin") { await deleteUserMsg(); await show(uid, chatId, `👑 <b>𝗔𝗗𝗠𝗜𝗡</b>\nBots: ${Object.keys(db.owners).length}\nPending: ${Object.keys(db.pending).length}\n\n/users /pending /delete botusername`); await save(); return res.json({ok:true}); }
+    if (cmd === "/ban" || cmd === "/unban") { await show(uid, chatId, `↩️ Reply to user message with ${cmd}`, mainMenu()); await save(); return res.json({ok:true}); }
+    if (uid===ADMIN_ID && cmd==="/admin") { await deleteUserMsg(); await show(uid, chatId, `👑 <b>𝗔𝗗𝗠𝗜𝗡</b>\n\n${quote(`Bots: ${Object.keys(db.owners).length}\nPending: ${Object.keys(db.pending).length}`)}\n\n/users /pending`); await save(); return res.json({ok:true}); }
     if (uid===ADMIN_ID && cmd==="/users") { await deleteUserMsg(); const all=Object.values(db.owners);
-      await show(uid, chatId, all.length?all.map(o=>`🎧 ${esc(o.name)} @${o.username} | Owner ${o.ownerId} | ${o.count||0} msgs`).join("\n"):"No bots yet"); await save(); return res.json({ok:true}); }
+      await show(uid, chatId, all.length?quote(all.map(o=>`@${o.username} | ${o.ownerId}`).join("\n")):"No bots yet"); await save(); return res.json({ok:true}); }
     if (uid===ADMIN_ID && cmd==="/pending") { await deleteUserMsg(); await show(uid, chatId, `⏳ Pending: ${Object.keys(db.pending).length}`); await save(); return res.json({ok:true}); }
     if (uid===ADMIN_ID && cmd==="/delete") { await deleteUserMsg(); const username=(text.split(" ")[1]||"").replace("@","").toLowerCase();
       if (db.owners[username]) { delete db.owners[username]; await show(uid, chatId, `🗑 Deleted @${username}`); } else await show(uid, chatId, `Usage: /delete botusername`);
       await save(); return res.json({ok:true}); }
+
     if (cmd === "/start") {
-      await deleteUserMsg();
+      await deleteUserMsg(); await setCommands();
       const param=(text.split(" ")[1]||"").toLowerCase();
       if (param && db.owners[param]) {
         const owner=db.owners[param];
         if (owner.ownerId===uid) await show(uid, chatId, botCard(owner), botButtons(owner), true);
-        else { db.states[uid]={step:"contacting",username:owner.username}; await show(uid, chatId, esc(owner.welcome)+branding(owner)+`\n\n/cancel to exit`, null, true); }
+        else { db.states[uid]={step:"contacting",username:owner.username}; await show(uid, chatId, `${quote(esc(owner.welcome))}${branding(owner)}\n\n/cancel to exit`, null, true); }
         await save(); return res.json({ok:true});
       }
       delete db.states[uid];
-      await show(uid, chatId, `🤖 <b>𝗦𝗨𝗣𝗣𝗢𝗥𝗧 𝗕𝗢𝗧 𝗖𝗟𝗢𝗡𝗘𝗥</b>\n\nCreate your own support bot.\nSubmit Brand Name + Bot Username, we do everything ✅\n\nRestricted users can't DM you? They will contact you through your bot 🎧\n\n/create /mybot /how /support`, mainMenu(), true);
+      await show(uid, chatId, `🤖 <b>𝗦𝗨𝗣𝗣𝗢𝗥𝗧 𝗕𝗢𝗧 𝗖𝗟𝗢𝗡𝗘𝗥</b>\n\n${quote(`Create your own support bot\nBrand Name + Bot Username\nWe do everything ✅`)}\n\nRestricted users can't DM you?\nThey will contact you through your bot 🎧\n\n/create /mybot /how /support`, mainMenu(), true);
       await save(); return res.json({ok:true});
     }
 
     if (state && state.step==="ask_brand" && text) {
       await deleteUserMsg();
       db.states[uid]={step:"ask_bot_username",name:text};
-      await show(uid, chatId, `✅ Brand Name: <b>${esc(text)}</b>\n\nNow send your <b>Bot Username</b>\n\nExample: supportbot`, btn([[{text:"❌ Cancel",callback_data:"menu"}]]));
+      await show(uid, chatId, `✅ Brand Name saved\n\n${quote(`🎧 ${esc(text)}`)}\n\nNow send <b>Bot Username</b>\n\nExample: supportbot`, cancelBtn());
       await save(); return res.json({ok:true});
     }
     if (state && state.step==="ask_bot_username" && text) {
       await deleteUserMsg();
       const username=text.replace("@","").toLowerCase().replace(/[^a-z0-9_]/g,"");
-      if (username.length<3) { await show(uid, chatId, "❌ Bot username too short, send another.\n\nExample: supportbot"); await save(); return res.json({ok:true}); }
-      if (db.owners[username]) { await show(uid, chatId, "❌ Bot username already taken, send another."); await save(); return res.json({ok:true}); }
+      if (username.length<3) { await show(uid, chatId, `❌ Too short\n\nExample: supportbot`, cancelBtn()); await save(); return res.json({ok:true}); }
+      if (db.owners[username]) { await show(uid, chatId, `❌ Username taken\n\nSend another`, cancelBtn()); await save(); return res.json({ok:true}); }
       db.states[uid]={step:"await_pay_create",name:state.name,username};
-      await show(uid, chatId, `🎧 <b>${esc(state.name)}</b>\n🤖 @${username}\n🔗 https://t.me/${BOT_USERNAME}?start=${username}\n\nPrice: <b>₦3,000</b>\n\n${PAYMENT}\n\nAfter payment, tap I Have Paid.`,
-        btn([[{text:"✅ I Have Paid",callback_data:"paid_create"}],[{text:"❌ Cancel",callback_data:"menu"}]]));
+      await show(uid, chatId, `🤖 <b>𝗔𝗟𝗠𝗢𝗦𝗧 𝗗𝗢𝗡𝗘</b>\n\n${quote(`🎧 ${esc(state.name)}\n🤖 @${username}\n🔗 https://t.me/${BOT_USERNAME}?start=${username}\nPrice: ₦3,000`)}\n\n${quote(PAYMENT)}\n\nPay, then tap Paid. Bot creates after admin approval ✅`,
+        btn([[{text:"✅ Paid",callback_data:"paid_create"},{text:"❌ Cancel",callback_data:"menu"}]]));
       await save(); return res.json({ok:true});
     }
     if (state && (state.step==="proof_create"||state.step==="proof_branding")) {
       const type=state.step==="proof_create"?"create":"branding";
       db.pending[uid]={type,name:state.name,username:state.username};
       delete db.states[uid];
-      await show(uid, chatId, `⏳ Proof received. Wait for admin approval.`, mainMenu());
+      await show(uid, chatId, `⏳ <b>Proof received</b>\n\n${quote(`Wait for admin approval\nBot will create after approval ✅`)}`, mainMenu());
       await save();
-      await send(ADMIN_ID, `💰 <b>𝗡𝗘𝗪 𝗣𝗔𝗬𝗠𝗘𝗡𝗧</b>\nType: ${type==="create"?"Create Bot ₦3,000":"Remove Branding ₦2,000"}\nBrand: ${esc(state.name||"-")}\nBot: @${esc(state.username||"-")}\nUser: ${esc(msg.from.first_name)} (@${esc(msg.from.username||"")})\nID: ${uid}`,
+      await send(ADMIN_ID, `💰 <b>𝗡𝗘𝗪 𝗣𝗔𝗬𝗠𝗘𝗡𝗧</b>\n\n${quote(`Type: ${type==="create"?"Create ₦3,000":"No Branding ₦2,000"}\nBrand: ${esc(state.name||"-")}\nBot: @${esc(state.username||"-")}\nUser ID: ${uid}`)}`,
         btn([[{text:"✅ Approve",callback_data:`approve_${type}_${uid}`},{text:"❌ Reject",callback_data:`reject_${type}_${uid}`}]]));
       await tg("copyMessage",{chat_id:ADMIN_ID,from_chat_id:chatId,message_id:msg.message_id});
-      await logDB(`💰 Payment proof ${uid} ${type} @${esc(state.username||"")}`);
+      await logDB(`💰 Proof ${uid} ${type} @${esc(state.username||"")}`);
       return res.json({ok:true});
     }
     if (state && state.step==="set_welcome" && text) {
       await deleteUserMsg();
       const o=db.owners[state.username]; if(o && o.ownerId===uid) o.welcome=text;
       delete db.states[uid];
-      await show(uid, chatId, `✅ Welcome updated for @${state.username}`, mainMenu());
+      await show(uid, chatId, `✅ Welcome updated\n\n${quote(esc(text))}`, mainMenu());
       await save(); return res.json({ok:true});
     }
     if (state && state.step==="support_admin" && text) {
-      await send(ADMIN_ID, `🎧 <b>SUPPORT</b>\nFrom: ${esc(msg.from.first_name)} (@${esc(msg.from.username||"")})\nUSER_ID:${uid}\n\n${esc(text)}\n\n↩️ Reply to answer`);
-      await show(uid, chatId, `✅ Sent to support.\n\nSend another message or /cancel`, btn([[{text:"🏠 Menu",callback_data:"menu"}]]));
+      await send(ADMIN_ID, `🎧 <b>SUPPORT</b>\nUSER_ID:${uid}\n\n${quote(esc(text))}\n\n↩️ Reply to answer`);
+      await show(uid, chatId, `✅ Sent to support\n\nSend another or /cancel`, btn([[{text:"🏠 Menu",callback_data:"menu"}]]));
       await save(); return res.json({ok:true});
     }
     if (state && state.step==="contacting") {
       const owner=db.owners[state.username];
-      if (!owner) { await show(uid, chatId, "❌ Bot not found.", mainMenu()); return res.json({ok:true}); }
-      if ((owner.banned||[]).includes(uid)) { await show(uid, chatId, "🚫 You are banned from this support."); return res.json({ok:true}); }
+      if (!owner) { await show(uid, chatId, "❌ Bot not found.", mainMenu()); await save(); return res.json({ok:true}); }
+      if ((owner.banned||[]).includes(uid)) { await show(uid, chatId, "🚫 Banned from this support."); await save(); return res.json({ok:true}); }
       owner.count=(owner.count||0)+1;
-      await send(owner.ownerId, `📩 <b>𝗡𝗘𝗪 𝗠𝗘𝗦𝗦𝗔𝗚𝗘</b>\n🎧 ${esc(owner.name)}\nBOT:@${owner.username}\nFrom: ${esc(msg.from.first_name)} (@${esc(msg.from.username||"no username")})\nUSER_ID:${uid}\n\n${esc(text||"[media below]")}\n\n↩️ Reply to THIS message to answer\n🚫 Reply /ban to ban`);
+      await send(owner.ownerId, `📩 <b>𝗡𝗘𝗪 𝗠𝗘𝗦𝗦𝗔𝗚𝗘</b>\n🎧 ${esc(owner.name)}\nBOT:@${owner.username}\nFrom: ${esc(msg.from.first_name)} (@${esc(msg.from.username||"no username")})\nUSER_ID:${uid}\n\n${quote(esc(text||"[media below]"))}\n\n↩️ Reply to answer\n🚫 Reply /ban`);
       if (!text) await tg("copyMessage",{chat_id:owner.ownerId,from_chat_id:chatId,message_id:msg.message_id});
-      await show(uid, chatId, `✅ Message sent to <b>${esc(owner.name)}</b>. Wait for reply.`+branding(owner)+`\n\nSend another or /cancel`);
+      await show(uid, chatId, `✅ Sent to <b>${esc(owner.name)}</b>\n\n${quote(`Wait for reply`)}${branding(owner)}`);
       await save(); return res.json({ok:true});
     }
 
     await deleteUserMsg();
-    await show(uid, chatId, `🤖 <b>𝗦𝗨𝗣𝗣𝗢𝗥𝗧 𝗕𝗢𝗧 𝗖𝗟𝗢𝗡𝗘𝗥</b>\n\n/create /mybot /menu`, mainMenu());
+    await show(uid, chatId, `🤖 <b>𝗦𝗨𝗣𝗣𝗢𝗥𝗧 𝗕𝗢𝗧 𝗖𝗟𝗢𝗡𝗘𝗥</b>`, mainMenu());
     await save();
   } catch(e) { console.error(e); }
   return res.json({ok:true});
