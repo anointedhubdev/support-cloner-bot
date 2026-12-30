@@ -113,9 +113,7 @@ async function activateBot(owner) {
   const made = owner.branding ? `\n\nmade with @${BOT_USERNAME}` : "";
   await tgWith(owner.token, "setWebhook", { url: `${WEBHOOK_URL}?bot=${owner.username}` });
   await tgWith(owner.token, "setMyName", { name: owner.name.slice(0, 64) });
-  // Default = normal users only. No panel, no admin.
   await tgWith(owner.token, "setMyCommands", { commands: normalCommands(owner) });
-  // Owner chat only = panel shows only for owner.
   await tgWith(owner.token, "setMyCommands", {
     scope: { type:"chat", chat_id: owner.ownerId },
     commands: ownerCommands
@@ -131,7 +129,6 @@ async function activateBot(owner) {
   await tgWith(owner.token, "setChatMenuButton", { menu_button:{ type:"commands" } });
 }
 async function setUserCommands(owner, uid) {
-  // Lock this normal user's command list: Start / Create / Help only.
   await tgWith(owner.token, "setMyCommands", {
     scope: { type:"chat", chat_id: uid },
     commands: normalCommands(owner)
@@ -356,7 +353,6 @@ module.exports = async (req, res) => {
       return res.json({ok:true});
     }
 
-    // Normal user: lock their commands, never panel/admin.
     if (cloneCmd === "/start" || cloneCmd === "/help" || cloneCmd === "/create" || cloneCmd === "/panel" || cloneCmd === "/admin") {
       await setUserCommands(owner, uid);
     }
@@ -415,7 +411,7 @@ module.exports = async (req, res) => {
   }
   async function startCreate(uid, chatId) {
     db.states[uid] = { step:"ask_brand" };
-    const price = uid === ADMIN_ID ? `👑 Admin: FREE\n🚫🏷️ No logo` : `💰 Price: ₦3,000 forever`;
+    const price = uid === ADMIN_ID ? `👑 Admin: FREE\n🚫🏷️ No logo` : `💰 Price: ₦5,000 forever`;
     await show(uid, chatId, `🤖 <b>𝗖𝗥𝗘𝗔𝗧𝗘 𝗕𝗢𝗧</b>\n${LINE}\n${quote(price)}\n\nSend your <b>🏷️ Brand Name</b>\nThis will be your bot name.\n\nExample: ☎️ 𝗦𝗨𝗣𝗣𝗢𝗥𝗧 𝗕𝗢𝗧`, cancelBtn());
     await save();
   }
@@ -601,7 +597,7 @@ module.exports = async (req, res) => {
         return res.json({ok:true});
       }
       db.states[uid]={step:"await_pay_create",name:state.name,username:realUsername,token};
-      await show(uid, chatId, `✅ <b>𝗧𝗢𝗞𝗘𝗡 𝗩𝗘𝗥𝗜𝗙𝗜𝗘𝗗</b>\n${LINE}\n${quote(`☎️ ${esc(state.name)}\n🤖 @${realUsername}\n💰 Price: ₦3,000`)}\n\n${quote(PAYMENT)}\n\n💸💳 Pay, then tap Paid.\n🎉 After approval: Generating → Bot Ready`,
+      await show(uid, chatId, `✅ <b>𝗧𝗢𝗞𝗘𝗡 𝗩𝗘𝗥𝗜𝗙𝗜𝗘𝗗</b>\n${LINE}\n${quote(`☎️ ${esc(state.name)}\n🤖 @${realUsername}\n💰 Price: ₦5,000`)}\n\n${quote(PAYMENT)}\n\n💸💳 Pay, then tap Paid.\n🎉 After approval: Generating → Bot Ready`,
         btn([[copyAccountBtn(), green("💸💳 Paid", "paid_create")], [red("❌ Cancel", "menu"), blue("🏠 Menu", "menu")]]));
       await save(); return res.json({ok:true});
     }
@@ -611,7 +607,7 @@ module.exports = async (req, res) => {
       delete db.states[uid];
       await show(uid, chatId, `⏳ <b>𝗣𝗥𝗢𝗢𝗙 𝗥𝗘𝗖𝗘𝗜𝗩𝗘𝗗</b>\n${LINE}\n${quote(`👑 Wait for admin approval\n⏳ Generating → 🎉 Bot Ready`)}`, mainMenu(), true);
       await save();
-      await send(ADMIN_ID, `💸💳 <b>𝗡𝗘𝗪 𝗣𝗔𝗬𝗠𝗘𝗡𝗧</b>\n${LINE}\n${quote(`🧾 ${type==="create"?"🤖 Create ₦3,000":"🚫🏷️ No Logo ₦2,000"}\n🏷️ ${esc(state.name||"-")}\n🤖 @${esc(state.username||"-")}\n👤 ${uid}`)}`,
+      await send(ADMIN_ID, `💸💳 <b>𝗡𝗘𝗪 𝗣𝗔𝗬𝗠𝗘𝗡𝗧</b>\n${LINE}\n${quote(`🧾 ${type==="create"?"🤖 Create ₦5,000":"🚫🏷️ No Logo ₦2,000"}\n🏷️ ${esc(state.name||"-")}\n🤖 @${esc(state.username||"-")}\n👤 ${uid}`)}`,
         btn([[green("✅ Approve", `approve_${type}_${uid}`), red("❌ Reject", `reject_${type}_${uid}`)]]));
       await tg("copyMessage",{chat_id:ADMIN_ID,from_chat_id:chatId,message_id:msg.message_id});
       return res.json({ok:true});
